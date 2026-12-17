@@ -54,6 +54,12 @@ describe('buildChatbotSystemMessage', () => {
     )
     expect(systemMessage).toMatch(/hired or invited to join/i)
     expect(systemMessage).toMatch(
+      /Never use later events after a role ended \(courses, certifications, moves, travel, or the next job\)/i
+    )
+    expect(systemMessage).toMatch(
+      /explicit next-employer offer stated as the reason for leaving a specific role is valid for that role only/i
+    )
+    expect(systemMessage).toMatch(
       /use only wording stated in the provided data for that specific role/i
     )
     expect(systemMessage).toMatch(/Never describe a role marked current as ended/i)
