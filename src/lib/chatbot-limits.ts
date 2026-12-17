@@ -13,6 +13,8 @@ export const DEFAULT_MAX_ASSISTANT_HISTORY_CHARS = 1500
 export const DEFAULT_MAX_EXCHANGES = 15
 export const DEFAULT_RATE_LIMIT_PER_MINUTE = 5
 export const DEFAULT_RATE_LIMIT_PER_DAY = 30
+/** Site-wide chatbot requests per day (all visitors combined). */
+export const DEFAULT_SITE_DAILY_LIMIT = 200
 
 /** Truncate at the last whitespace within maxChars; hard-cut if no whitespace found. */
 export function truncateAtWordBoundary(text: string, maxChars: number): string {

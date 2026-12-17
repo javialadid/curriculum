@@ -129,7 +129,14 @@ export function PrivacyContent() {
 
       <h2>Contact</h2>
       <p>
-        This is a personal portfolio website. For privacy concerns, please review the code at: [GitHub Repository URL]
+        This is a personal portfolio website. For privacy concerns, please review the code at:{' '}
+        <a
+          href="https://github.com/javialadid/curriculum"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          https://github.com/javialadid/curriculum
+        </a>
       </p>
 
       <div className="mt-8 p-4 bg-muted rounded-lg">

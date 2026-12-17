@@ -8,6 +8,7 @@ import {
   DEFAULT_MAX_OUTPUT_TOKENS,
   DEFAULT_RATE_LIMIT_PER_DAY,
   DEFAULT_RATE_LIMIT_PER_MINUTE,
+  DEFAULT_SITE_DAILY_LIMIT,
   parsePositiveInt,
 } from '@/lib/chatbot-limits'
 
@@ -40,6 +41,10 @@ export function getChatbotLimits() {
     rateLimitPerDay: parsePositiveInt(
       process.env.CHATBOT_RATE_LIMIT_PER_DAY,
       DEFAULT_RATE_LIMIT_PER_DAY
+    ),
+    siteDailyLimit: parsePositiveInt(
+      process.env.CHATBOT_SITE_DAILY_LIMIT,
+      DEFAULT_SITE_DAILY_LIMIT
     ),
     maxAssistantHistoryChars: parsePositiveInt(
       process.env.CHATBOT_MAX_ASSISTANT_HISTORY_CHARS,

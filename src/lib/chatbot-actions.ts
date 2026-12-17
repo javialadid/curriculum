@@ -79,9 +79,37 @@ export async function sanitizeMessage(content: string): Promise<string> {
   return sanitizedContent.trim()
 }
 
-/** Resolve model from env; client-supplied values are ignored. Exported for tests. */
+/**
+ * Resolve model from env; client-supplied values are ignored.
+ * Prefer server-only GROQ_MODEL, then NEXT_PUBLIC_GROQ_MODELNAME, then default.
+ * Exported for tests.
+ */
 export async function resolveGroqModel(): Promise<string> {
+  const serverModel = process.env.GROQ_MODEL?.trim()
+  if (serverModel) {
+    return serverModel
+  }
   return process.env.NEXT_PUBLIC_GROQ_MODELNAME || DEFAULT_GROQ_MODEL
+}
+
+/** True when the Groq SDK reports a rate-limit / quota response. */
+function isGroqRateLimitError(error: unknown): boolean {
+  if (!error || typeof error !== 'object') {
+    return false
+  }
+  const err = error as { status?: number; name?: string; message?: string }
+  if (err.status === 429) {
+    return true
+  }
+  if (err.name === 'RateLimitError') {
+    return true
+  }
+  const message = typeof err.message === 'string' ? err.message.toLowerCase() : ''
+  return (
+    message.includes('rate limit') ||
+    message.includes('quota') ||
+    message.includes('too many requests')
+  )
 }
 
 /**
@@ -213,10 +241,17 @@ export async function sendChatMessage(
     perMinute: limits.rateLimitPerMinute,
     perDay: limits.rateLimitPerDay,
     maxExchanges: limits.maxExchanges,
+    siteDailyLimit: limits.siteDailyLimit,
     limiter: getRateLimiter(),
   })
 
   if (!rate.allowed) {
+    if (rate.reason === 'site') {
+      return rateLimitedResult(
+        rate.retryAfter,
+        'The assistant is busy right now. Please try again later or use the contact details on the page.'
+      )
+    }
     const sessionMsg =
       rate.reason === 'session'
         ? "You've reached the message limit for this chat. Feel free to get in touch directly."
@@ -325,6 +360,14 @@ export async function sendChatMessage(
     return { ok: true, content: responseContent }
   } catch (error) {
     console.error('Error calling GROQ API:', error)
+    if (isGroqRateLimitError(error)) {
+      return {
+        ok: false,
+        error: 'rate_limited',
+        message:
+          'The assistant is busy right now. Please try again later or use the contact details on the page.',
+      }
+    }
     return {
       ok: false,
       error: 'unavailable',

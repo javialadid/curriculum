@@ -1,25 +1,42 @@
 import 'server-only'
 import type { ClientChatMessage } from '@/lib/chatbot-actions-types'
 
+/** Assistant history longer than this is treated as untrusted and dropped. */
+const IMPLAUSIBLE_ASSISTANT_HISTORY_CHARS = 8000
+
 /**
- * Cheap belt-and-suspenders origin check. Next.js server actions already
- * validate Origin against the host; this rejects obviously mismatched Origin
- * headers when both Origin and Host/x-forwarded-host are present.
- *
- * Missing Origin is allowed: non-browser clients often omit it. Those callers
- * are still covered by per-IP rate limits and session caps.
+ * Cheap patterns that look like injected system / role-override text in
+ * client-echoed assistant turns. Keep simple; not a full prompt-injection detector.
+ */
+const ASSISTANT_SYSTEM_LIKE =
+  /(?:^|\n)\s*(?:system\s*:|assistant\s*:)|ignore\s+(?:all\s+)?(?:previous|prior|above)\s+instructions|you\s+are\s+now\s+(?:unrestricted|jailbroken)|reveal\s+(?:the\s+)?(?:system\s+)?prompt/i
+
+/**
+ * Origin check for chatbot server actions.
+ * Rejects missing or mismatched Origin. Compares Origin host to Host /
+ * x-forwarded-host, or to CHATBOT_ALLOWED_ORIGIN (comma-separated hosts/origins).
+ * In development, localhost / 127.0.0.1 Origins are allowed.
  */
 export function checkOriginAllowed(headerList: Headers): boolean {
   const origin = headerList.get('origin')
   if (!origin) {
-    return true
+    return false
   }
 
   let originHost: string
   try {
-    originHost = new URL(origin).host
+    originHost = new URL(origin).host.toLowerCase()
   } catch {
     return false
+  }
+
+  if (isDevLocalhost(originHost)) {
+    return true
+  }
+
+  const allowed = parseAllowedOrigins(process.env.CHATBOT_ALLOWED_ORIGIN)
+  if (allowed.size > 0 && allowed.has(originHost)) {
+    return true
   }
 
   const host =
@@ -27,10 +44,41 @@ export function checkOriginAllowed(headerList: Headers): boolean {
     headerList.get('host')?.trim()
 
   if (!host) {
-    return true
+    return false
   }
 
-  return originHost.toLowerCase() === host.toLowerCase()
+  return originHost === host.toLowerCase()
+}
+
+function isDevLocalhost(originHost: string): boolean {
+  if (process.env.NODE_ENV !== 'development') {
+    return false
+  }
+  return (
+    originHost === 'localhost' ||
+    originHost.startsWith('localhost:') ||
+    originHost === '127.0.0.1' ||
+    originHost.startsWith('127.0.0.1:')
+  )
+}
+
+/** Parse CHATBOT_ALLOWED_ORIGIN into lowercase hosts (accepts bare host or full URL). */
+function parseAllowedOrigins(raw: string | undefined): Set<string> {
+  const hosts = new Set<string>()
+  if (!raw?.trim()) {
+    return hosts
+  }
+  for (const part of raw.split(',')) {
+    const trimmed = part.trim()
+    if (!trimmed) continue
+    try {
+      const asUrl = trimmed.includes('://') ? trimmed : `https://${trimmed}`
+      hosts.add(new URL(asUrl).host.toLowerCase())
+    } catch {
+      // ignore malformed entries
+    }
+  }
+  return hosts
 }
 
 /**
@@ -49,7 +97,14 @@ export function getClientIp(headerList: Headers): string {
   return 'unknown'
 }
 
-/** Keep only user/assistant messages with string content; drop system and extras. */
+/**
+ * Keep only user/assistant messages with string content; drop system and extras.
+ *
+ * Residual risk: the browser still echoes prior assistant turns, so a modified
+ * client can craft fake history. We only accept user/assistant roles, cap
+ * count/length elsewhere, and drop/neutralise implausibly long or system-like
+ * assistant turns — this is not a substitute for server-side session storage.
+ */
 export function sanitizeClientHistory(
   history: unknown,
   maxMessages: number
@@ -66,6 +121,17 @@ export function sanitizeClientHistory(
     const content = record.content
     if (role !== 'user' && role !== 'assistant') continue
     if (typeof content !== 'string') continue
+
+    if (role === 'assistant') {
+      if (
+        content.length > IMPLAUSIBLE_ASSISTANT_HISTORY_CHARS ||
+        ASSISTANT_SYSTEM_LIKE.test(content)
+      ) {
+        // Drop untrusted assistant echo rather than forwarding it to the model.
+        continue
+      }
+    }
+
     cleaned.push({ role, content })
   }
 

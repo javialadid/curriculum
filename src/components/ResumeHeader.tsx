@@ -2,7 +2,7 @@
 
 import Image from 'next/image'
 import { usePathname } from 'next/navigation'
-import { useEffect, useState } from 'react'
+import { useSyncExternalStore } from 'react'
 
 interface ResumeHeaderProps {
   name: string
@@ -11,14 +11,22 @@ interface ResumeHeaderProps {
   currentLocation?: string
 }
 
+function subscribe() {
+  return () => {}
+}
+
+function getClientOrigin() {
+  return window.location.origin
+}
+
+function getServerOrigin() {
+  return ''
+}
+
 export function ResumeHeader({ name, photo, tagLine, currentLocation }: ResumeHeaderProps) {
   const pathname = usePathname()
-  const [currentUrl, setCurrentUrl] = useState('')
-
-  // Set the current URL after mount to avoid hydration mismatch (same pattern as main)
-  useEffect(() => {
-    setCurrentUrl(window.location.origin + pathname)
-  }, [pathname])
+  const origin = useSyncExternalStore(subscribe, getClientOrigin, getServerOrigin)
+  const currentUrl = origin ? origin + pathname : ''
 
   return (
     <header className="text-center pb-6 sm:pb-8 mb-6 sm:mb-8 border-b-4 border-blue print:pb-2 print:mb-3 print:border-b-[1.5pt] print:border-blue">

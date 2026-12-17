@@ -162,8 +162,12 @@ export function getMemoryRateLimiter(): MemoryRateLimiter {
 
 /**
  * Rate limits:
+ * - site-wide daily cap (all visitors combined; protects shared Groq quota)
  * - per-IP minute and day windows (shared across sessions from that IP)
  * - separate per-session message cap keyed by IP+sessionId
+ *
+ * Persistence: when UPSTASH_REDIS_REST_URL and UPSTASH_REDIS_REST_TOKEN are set,
+ * counters use Upstash Redis REST; otherwise they are in-memory per instance.
  */
 export async function checkChatbotRateLimits(options: {
   ip: string
@@ -171,10 +175,19 @@ export async function checkChatbotRateLimits(options: {
   perMinute: number
   perDay: number
   maxExchanges: number
+  siteDailyLimit: number
   limiter?: RateLimiter
-}): Promise<RateLimitResult & { reason?: 'minute' | 'day' | 'session' }> {
+}): Promise<
+  RateLimitResult & { reason?: 'site' | 'minute' | 'day' | 'session' }
+> {
   const limiter = options.limiter ?? getRateLimiter()
-  const { ip, sessionId, perMinute, perDay, maxExchanges } = options
+  const { ip, sessionId, perMinute, perDay, maxExchanges, siteDailyLimit } =
+    options
+
+  const site = await limiter.check('site:d', siteDailyLimit, 86400)
+  if (!site.allowed) {
+    return { ...site, reason: 'site' }
+  }
 
   const minute = await limiter.check(`ip:${ip}:m`, perMinute, 60)
   if (!minute.allowed) {

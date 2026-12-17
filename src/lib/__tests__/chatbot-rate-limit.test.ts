@@ -63,6 +63,7 @@ describe('checkChatbotRateLimits day window', () => {
       perMinute: 100,
       perDay: 2,
       maxExchanges: 100,
+      siteDailyLimit: 1000,
       limiter,
     }
 
@@ -72,6 +73,30 @@ describe('checkChatbotRateLimits day window', () => {
     expect(blocked.allowed).toBe(false)
     expect(blocked.reason).toBe('day')
     expect(blocked.retryAfter).toBeGreaterThan(0)
+  })
+
+  it('returns site reason when the site-wide daily limit is exceeded', async () => {
+    const limiter = new MemoryRateLimiter()
+    const base = {
+      ip: '203.0.113.50',
+      sessionId: 'sess-site',
+      perMinute: 100,
+      perDay: 100,
+      maxExchanges: 100,
+      siteDailyLimit: 2,
+      limiter,
+    }
+
+    expect((await checkChatbotRateLimits(base)).allowed).toBe(true)
+    expect((await checkChatbotRateLimits({ ...base, ip: '203.0.113.51' })).allowed).toBe(
+      true
+    )
+    const blocked = await checkChatbotRateLimits({
+      ...base,
+      ip: '203.0.113.52',
+    })
+    expect(blocked.allowed).toBe(false)
+    expect(blocked.reason).toBe('site')
   })
 })
 
