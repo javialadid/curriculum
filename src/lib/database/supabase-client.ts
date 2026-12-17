@@ -1,26 +1,33 @@
 import { supabase } from '@/lib/supabase'
 import type { DatabaseClient, TableOperations, DatabaseResult } from './types'
 
-// Define the query type more precisely by extracting it from Supabase client
-type SupabaseQuery = ReturnType<typeof supabase.from<any, any>>
-type SupabaseFilter = ReturnType<SupabaseQuery['select']>
+// Avoid `any` generics on supabase.from — treat the builder as a loosely typed chain.
+type SupabaseQuery = {
+  select: (columns?: string) => SupabaseFilter
+}
+
+type SupabaseFilter = {
+  eq: (column: string, value: unknown) => SupabaseFilter
+  limit: (count: number) => SupabaseFilter
+  single: () => Promise<{ data: unknown; error: { message: string } | null }>
+  then?: (
+    onfulfilled?: (value: { data: unknown; error: { message: string } | null }) => unknown
+  ) => Promise<unknown>
+}
 
 class SupabaseTableOperations<T> implements TableOperations<T> {
-  // Use a union type for the query to handle both initial query builder and filter builder
   private query: SupabaseQuery | SupabaseFilter
 
   constructor(table: string) {
-    this.query = supabase.from(table)
+    this.query = supabase.from(table) as unknown as SupabaseQuery
   }
 
   select(columns?: string): TableOperations<T> {
-    // When calling select, we transition to a filter builder
     this.query = (this.query as SupabaseQuery).select(columns)
     return this
   }
 
   eq(column: string, value: unknown): TableOperations<T> {
-    // Both types might not have 'eq', but we know we've transitioned or will cast
     this.query = (this.query as SupabaseFilter).eq(column, value)
     return this
   }
@@ -41,7 +48,13 @@ class SupabaseTableOperations<T> implements TableOperations<T> {
   }
 
   async execute(): Promise<DatabaseResult<T[]>> {
-    const { data, error } = await (this.query as SupabaseFilter)
+    const result = await Promise.resolve(
+      this.query as unknown as PromiseLike<{
+        data: unknown
+        error: { message: string } | null
+      }>
+    )
+    const { data, error } = result
 
     if (error) {
       return { data: null, error: error.message }

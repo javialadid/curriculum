@@ -34,9 +34,32 @@ export function useChatbot({ resume }: UseChatbotProps) {
 
   const isActive = true
 
+  const scrollToBottom = () => {
+    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
+  }
+
   useEffect(() => {
-    if (isActive && !dataLoaded) {
-      void loadAvailability()
+    if (!isActive || dataLoaded) {
+      return
+    }
+
+    let cancelled = false
+    ;(async () => {
+      try {
+        const available = await isChatbotAvailable()
+        if (!cancelled) {
+          setDataLoaded(available)
+        }
+      } catch (error) {
+        console.error('Chatbot availability check failed:', error)
+        if (!cancelled) {
+          setDataLoaded(false)
+        }
+      }
+    })()
+
+    return () => {
+      cancelled = true
     }
   }, [isActive, dataLoaded])
 
@@ -46,7 +69,6 @@ export function useChatbot({ resume }: UseChatbotProps) {
 
   useEffect(() => {
     if (isOpen) {
-      setIsHighlighted(false)
       return
     }
 
@@ -65,20 +87,6 @@ export function useChatbot({ resume }: UseChatbotProps) {
       sendGAEvent('chatbot_open')
     }
   }, [isOpen])
-
-  const loadAvailability = async () => {
-    try {
-      const available = await isChatbotAvailable()
-      setDataLoaded(available)
-    } catch (error) {
-      console.error('Chatbot availability check failed:', error)
-      setDataLoaded(false)
-    }
-  }
-
-  const scrollToBottom = () => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
-  }
 
   const sendMessage = async (overrideText?: string) => {
     const text = (overrideText ?? input).trim()
@@ -195,7 +203,8 @@ export function useChatbot({ resume }: UseChatbotProps) {
     isLoading,
     dataLoaded,
     isConversationEnded,
-    isHighlighted,
+    // Suppress pulse while the panel is open without syncing state in an effect.
+    isHighlighted: isHighlighted && !isOpen,
     messagesEndRef,
     firstName,
     isActive,

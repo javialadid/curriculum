@@ -23,16 +23,18 @@ const COMMON_ABBREVIATIONS = new Set([
 /**
  * When the model hits the token cap (`finish_reason === 'length'`), avoid
  * showing a mid-sentence cut-off: keep through the last complete sentence
- * and append a short note.
+ * and append a short note. Always convert markdown tables to bullet lists.
  */
 export function finalizeAssistantContent(
   content: string,
   finishReason: string | null | undefined
 ): string {
-  const trimmed = content.trim()
+  let trimmed = content.trim()
   if (!trimmed) {
     return trimmed
   }
+
+  trimmed = convertMarkdownTablesToBullets(trimmed)
 
   if (finishReason !== 'length') {
     return trimmed
@@ -44,6 +46,64 @@ export function finalizeAssistantContent(
   }
 
   return trimmed + SHORTENED_NOTE
+}
+
+/**
+ * Convert GFM-style markdown tables into bullet lists.
+ * Header and separator rows are dropped; each data row becomes one bullet
+ * with cells joined by " — ".
+ */
+export function convertMarkdownTablesToBullets(text: string): string {
+  const lines = text.split('\n')
+  const out: string[] = []
+  let i = 0
+
+  while (i < lines.length) {
+    if (!isTableRow(lines[i]!)) {
+      out.push(lines[i]!)
+      i += 1
+      continue
+    }
+
+    const tableLines: string[] = []
+    while (i < lines.length && isTableRow(lines[i]!)) {
+      tableLines.push(lines[i]!)
+      i += 1
+    }
+
+    const dataRows = tableLines.filter((line) => !isSeparatorRow(line))
+    // Drop the header row when a separator follows it in the original table.
+    const hasSeparator = tableLines.some(isSeparatorRow)
+    const rows = hasSeparator && dataRows.length > 0 ? dataRows.slice(1) : dataRows
+
+    for (const row of rows) {
+      const cells = splitTableCells(row)
+      if (cells.length === 0) continue
+      out.push(`- ${cells.join(' — ')}`)
+    }
+  }
+
+  return out.join('\n').replace(/\n{3,}/g, '\n\n').trim()
+}
+
+function isTableRow(line: string): boolean {
+  const trimmed = line.trim()
+  if (!trimmed.includes('|')) return false
+  // Require a pipe that is not only wrapping empty content oddly.
+  return /^\|?.+\|.+\|?$/.test(trimmed) || (trimmed.startsWith('|') && trimmed.endsWith('|'))
+}
+
+function isSeparatorRow(line: string): boolean {
+  const cells = splitTableCells(line)
+  if (cells.length === 0) return false
+  return cells.every((cell) => /^:?-{3,}:?$/.test(cell))
+}
+
+function splitTableCells(line: string): string[] {
+  let trimmed = line.trim()
+  if (trimmed.startsWith('|')) trimmed = trimmed.slice(1)
+  if (trimmed.endsWith('|')) trimmed = trimmed.slice(0, -1)
+  return trimmed.split('|').map((c) => c.trim())
 }
 
 /**

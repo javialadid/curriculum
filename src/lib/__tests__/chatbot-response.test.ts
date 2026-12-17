@@ -1,4 +1,5 @@
 import {
+  convertMarkdownTablesToBullets,
   extractAssistantText,
   finalizeAssistantContent,
   findLastSentenceEnd,
@@ -90,5 +91,31 @@ describe('extractAssistantText', () => {
         reasoning: 'Only reasoning here.',
       })
     ).toBe('')
+  })
+})
+
+describe('convertMarkdownTablesToBullets', () => {
+  it('converts a markdown table into bullets and drops header/separator rows', () => {
+    const input = [
+      'Here are the roles:',
+      '',
+      '| Role | Years |',
+      '| --- | --- |',
+      '| Engineer | 3 |',
+      '| Lead | 2 |',
+      '',
+      'Thanks.',
+    ].join('\n')
+
+    expect(convertMarkdownTablesToBullets(input)).toBe(
+      ['Here are the roles:', '', '- Engineer — 3', '- Lead — 2', '', 'Thanks.'].join(
+        '\n'
+      )
+    )
+  })
+
+  it('runs table conversion inside finalizeAssistantContent', () => {
+    const input = '| Skill | Level |\n| --- | --- |\n| TypeScript | Advanced |'
+    expect(finalizeAssistantContent(input, 'stop')).toBe('- TypeScript — Advanced')
   })
 })

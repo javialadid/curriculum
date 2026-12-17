@@ -21,6 +21,8 @@ SUPABASE_ANON_KEY=your_supabase_anon_key
 
 # Optional: Chatbot Configuration
 GROQ_API_KEY=your_groq_api_key
+# Prefer server-only GROQ_MODEL; NEXT_PUBLIC_GROQ_MODELNAME remains a fallback
+GROQ_MODEL=openai/gpt-oss-20b
 NEXT_PUBLIC_GROQ_MODELNAME=openai/gpt-oss-20b
 # Fallback suggestion for heavier workloads: openai/gpt-oss-120b
 GROQ_REASONING_EFFORT=medium
@@ -31,6 +33,9 @@ CHATBOT_MAX_HISTORY_MESSAGES=6
 CHATBOT_MAX_OUTPUT_TOKENS=1500
 CHATBOT_RATE_LIMIT_PER_MINUTE=5
 CHATBOT_RATE_LIMIT_PER_DAY=30
+CHATBOT_SITE_DAILY_LIMIT=200
+# Optional: comma-separated allowed Origin hosts (in addition to Host match)
+# CHATBOT_ALLOWED_ORIGIN=example.com,www.example.com
 # Optional UI mirror of message length (defaults to 400)
 # NEXT_PUBLIC_CHATBOT_MAX_MESSAGE_LENGTH=400
 
@@ -126,7 +131,8 @@ The chatbot is automatically enabled when you provide a `GROQ_API_KEY` in your e
 ### Chatbot Settings
 
 - **`GROQ_API_KEY`**: Your Groq API key for AI chat functionality
-- **`NEXT_PUBLIC_GROQ_MODELNAME`**: AI model to use (default: `openai/gpt-oss-20b`; fallback suggestion: `openai/gpt-oss-120b`). Resolved server-side; client-supplied model values are ignored.
+- **`GROQ_MODEL`**: Server-only preferred model name (default falls through to `NEXT_PUBLIC_GROQ_MODELNAME`, then `openai/gpt-oss-20b`). Client-supplied model values are ignored.
+- **`NEXT_PUBLIC_GROQ_MODELNAME`**: Fallback model name when `GROQ_MODEL` is unset (kept for compatibility).
 - **`GROQ_REASONING_EFFORT`**: Reasoning effort for `openai/gpt-oss*` models (default: `medium`; options: `low`, `medium`, `high`, `none`). Set to `none` or leave empty to omit the parameter. Ignored for non-gpt-oss models.
 - **`NEXT_PUBLIC_CHATBOT_MAX_EXCHANGES`**: Maximum messages per session, enforced server-side (default: 15)
 - **`CHATBOT_MAX_MESSAGE_LENGTH`**: Maximum characters per user message (default: 400)
@@ -135,7 +141,9 @@ The chatbot is automatically enabled when you provide a `GROQ_API_KEY` in your e
 - **`CHATBOT_MAX_OUTPUT_TOKENS`**: Cap on model completion tokens (default: 1500). On gpt-oss models, reasoning tokens count toward this budget.
 - **`CHATBOT_RATE_LIMIT_PER_MINUTE`**: Per-IP requests per minute (default: 5)
 - **`CHATBOT_RATE_LIMIT_PER_DAY`**: Per-IP requests per day (default: 30)
-- **`UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN`**: Optional. When both are set, rate limits use Upstash Redis REST (durable across serverless instances). Otherwise an in-memory limiter is used (best-effort per instance).
+- **`CHATBOT_SITE_DAILY_LIMIT`**: Site-wide chatbot requests per day across all visitors (default: 200)
+- **`CHATBOT_ALLOWED_ORIGIN`**: Optional comma-separated allowed Origin hosts (in addition to matching the request Host)
+- **`UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN`**: Optional. When both are set, per-visitor and site-wide counters use Upstash Redis REST (durable across serverless instances). Otherwise an in-memory limiter is used (best-effort per instance).
 
 ### Chatbot Data Setup
 
@@ -154,11 +162,11 @@ The chatbot uses data from two sources, loaded **only on the server**:
 ### Security Features
 
 - **Server-side system prompt**: Bio, custom prompt, and resume context are assembled on the server. The client sends only the new message and a short user/assistant history.
-- **Rate limiting**: Per-IP minute/day limits and per-session message caps (in-memory by default; optional Upstash Redis)
+- **Rate limiting**: Site-wide daily cap, per-IP minute/day limits, and per-session message caps (in-memory by default; optional Upstash Redis)
 - **Message / output caps**: Configurable max message length, history window, and `max_tokens`
-- **Input sanitization**: HTML/script tags are removed
+- **Input sanitization**: HTML/script tags are removed; client-echoed assistant history is hardened
 - **AI disclosure**: The UI labels the bot as an AI assistant; the prompt requires truthful answers if asked
-- **Origin check**: Explicit Origin/Host match in addition to Next.js server-action CSRF protection
+- **Origin check**: Requires a matching Origin (Host or `CHATBOT_ALLOWED_ORIGIN`); localhost allowed in development
 
 ## Getting Started
 
